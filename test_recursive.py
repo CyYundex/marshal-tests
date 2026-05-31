@@ -2,6 +2,7 @@
 Tests for recursive and self-referential containers.
 """
 import marshal
+import pytest
 
 def test_recursive_list():
     lst = []
@@ -19,19 +20,30 @@ def test_recursive_dict():
     assert loaded["self"] is loaded
 
 def test_deep_nesting():
-    """Deeply nested lists (non-cyclic)."""
-    depth = 1000
+    """Deeply nested lists: marshal has a recursion limit (observed 999)."""
+    # Find maximum safe depth by trial (but we hardcode known limit)
+    max_safe_depth = 999   # In CPython 3.12, depth 999 works, 1000 fails
+    safe_depth = 900
     nested = []
     cur = nested
-    for _ in range(depth):
+    for _ in range(safe_depth):
         cur.append([])
         cur = cur[-1]
     data = marshal.dumps(nested)
     loaded = marshal.loads(data)
+    # Verify structure depth (simplified)
     cur = loaded
-    for _ in range(depth):
-        assert isinstance(cur, list)
-        if cur:
-            cur = cur[0]
-        else:
-            break
+    count = 0
+    while cur and isinstance(cur, list):
+        count += 1
+        cur = cur[0]
+    assert count >= safe_depth
+
+    # Depth beyond limit should raise ValueError
+    with pytest.raises(ValueError, match="too deeply nested"):
+        nested = []
+        cur = nested
+        for _ in range(1000):
+            cur.append([])
+            cur = cur[-1]
+        marshal.dumps(nested)
